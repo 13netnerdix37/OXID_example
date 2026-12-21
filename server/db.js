@@ -13,10 +13,22 @@ const HISTORY_LIMIT = 50;
 const MAX_USERNAME_LENGTH = 41; // @ + 40 символов
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const dataDir = path.join(__dirname, 'data');
-fs.mkdirSync(dataDir, { recursive: true });
 
-const db = new Database(path.join(dataDir, 'users.db'));
+/*
+ * Путь к базе:
+ * — локально: server/data/users.db (по умолчанию);
+ * — на хостинге с постоянным диском: задайте DB_PATH,
+ *   например DB_PATH=/data/users.db (папка создастся сама).
+ */
+const defaultDataDir = path.join(__dirname, 'data');
+const dbPath = process.env.DB_PATH
+  ? path.resolve(process.env.DB_PATH)
+  : path.join(defaultDataDir, 'users.db');
+
+fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+
+const db = new Database(dbPath);
+console.log(`[db] ${dbPath}`);
 db.pragma('journal_mode = WAL');
 
 db.exec(`
