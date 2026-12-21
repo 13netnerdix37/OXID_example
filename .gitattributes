@@ -1,0 +1,18 @@
+# Нормализация окончаний строк для всех текстовых файлов
+# Храним в репозитории LF, что корректно для Linux-сборки (Vercel) и Windows
+* text=auto eol=lf
+
+# Явно помечаем бинарные файлы, чтобы Git их не трогал
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.eot binary
+*.mp3 binary
+*.mp4 binary
+*.zip binary
