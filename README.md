@@ -99,12 +99,24 @@ node server/e2e-test.mjs  # e2e-тесты API (сервер должен быт
 **Структура:**
 
 ```
+api/                  # Vercel Functions (продакшен-роуты, те же контракты)
+├── health.js         # GET  /api/health
+├── usernames.js      # GET  /api/usernames, POST /api/usernames
+└── usernames/
+    ├── reject.js     # POST /api/usernames/reject
+    ├── merge.js      # POST /api/usernames/merge
+    └── [index].js    # DELETE /api/usernames/:index
+
 server/
-├── index.js        # Express: маршруты, авторизация, раздача dist/
-├── auth.js         # Валидация Telegram initData (HMAC-SHA256)
-├── db.js           # SQLite: запросы, транзакции, лимиты
-├── e2e-test.mjs    # автотесты API
-└── data/users.db   # база (создаётся сама, в .gitignore)
+├── index.js          # Express (локальная разработка / VPS): маршруты + раздача dist/
+├── handlers.js       # общая бизнес-логика API ( Express и Vercel используют одно и то же )
+├── auth.js           # валидация Telegram initData (HMAC-SHA256)
+├── store.js          # выбор БД: DATABASE_URL → PostgreSQL, иначе SQLite
+├── db-sqlite.js      # адаптер SQLite ( server/data/users.db )
+├── db-pg.js          # адаптер PostgreSQL (Neon и др.), схема создаётся сама
+├── constants.js      # правила валидации (общие с клиентом)
+├── e2e-test.mjs      # автотесты API (21 проверка)
+└── data/users.db     # SQLite-база (создаётся сама, в .gitignore)
 ```
 
 **Авторизация — строгая.** Каждый запрос несёт заголовок
@@ -128,49 +140,54 @@ HMAC-подпись по алгоритму Telegram с `BOT_TOKEN` из `.env`,
 Правила на сервере (зеркало клиента): `@` + минимум 5 символов, без
 дубликатов подряд, лимит 50 записей, данные изолированы по `user_id`.
 
-**Хранение:** SQLite-файл `server/data/users.db` (режим WAL). Бэкап —
-скопировать файл.
+**Хранение:** локально — SQLite-файл `server/data/users.db` (режим WAL,
+бэкап = скопировать файл). На Vercel — PostgreSQL из Neon
+(переменная `DATABASE_URL`), схема создаётся автоматически.
 
-### Деплой бэкенда
+### Деплой: Vercel + Neon (бесплатно)
 
-Любой хостинг с Node.js (**Render**, Railway, VPS):
+Схема: **Vercel** (Hobby — фронт + API-функции) + **Neon** (Free —
+серверный PostgreSQL). Постоянный диск не нужен: вся история живёт в
+Neon и переживает redeploy.
+
+**Шаг 1 — Neon (база данных):**
+
+1. Регистрация на [neon.tech](https://neon.tech) — карта не нужна.
+2. **Create Project** → регион (для EU — Frankfurt).
+3. Раздел **Connect** → скопируйте строку
+   `postgresql://user:ep-xxx.aws.neon.tech/neondb?sslmode=require` — это `DATABASE_URL`.
+
+**Шаг 2 — Vercel (проект):**
+
+1. Репозиторий на GitHub → [vercel.com](https://vercel.com) → **Add New → Project**.
+2. Vercel сам определит Vite и папку `api/` (Framework Preset: Vite,
+   Build: `npm run build`, Output: `dist`) — править не нужно.
+3. **Settings → Environment Variables**:
+
+   | Имя | Значение |
+   |---|---|
+   | `BOT_TOKEN` | токен бота от @BotFather |
+   | `DATABASE_URL` | строка подключения из Neon |
+
+4. **Deploy.**
+
+**Шаг 3 — проверка:**
+
+- `https://<домен>/api/health` → `{"ok":true,"authReady":true}`;
+- история переживает redeploy: добавьте имя, задеплойте — данные на месте;
+- в BotFather: `/mybots` → Bot Settings → Menu Button → адрес Vercel-приложения.
+
+Команды для ручного/серверного запуска:
 
 ```bash
-# на хостинге
 npm install
 npm run build        # собрать фронт в dist/
 npm start            # API + фронт на одном порту (PORT задаётся хостингом)
+node server/e2e-test.mjs   # автотесты API
 ```
 
-Environment: `BOT_TOKEN` (обязательно), `PORT` (обычно задаёт хостинг).
-
-⚠️ На бесплатных хостингах с «временным диском» файл БД сотрётся при
-перезапуске — подключите persistent disk (Render: Settings → Disks,
-монтировать в `server/data`) или используйте VPS.
-
-> Vercel подходит только для фронта (serverless не держит SQLite-файл):
-> задеплойте фронт как раньше, бэкенд — отдельно. Без бэкенда приложение
-> работает автономно на локальном хранилище.
-
----
-
-## 🌐 Размещение на Vercel
-
-1. Залейте проект в репозиторий **GitHub / GitLab / Bitbucket**.
-2. На [vercel.com](https://vercel.com) нажмите **Add New → Project** и выберите репозиторий.
-3. Vercel автоматически определит Vite. Настройки по умолчанию подходят:
-   - **Framework Preset:** Vite
-   - **Build Command:** `npm run build`
-   - **Output Directory:** `dist`
-4. Нажмите **Deploy**.
-5. После деплоя получите публичный URL вида `https://myapp.vercel.app`.
-
-Альтернативно — через CLI:
-
-```bash
-npm i -g vercel
-vercel
-```
+Environment: `BOT_TOKEN` (обязательно), `DATABASE_URL` (PostgreSQL —
+задаётся на Vercel), `PORT`, `MAX_INITDATA_AGE` (необязательно).
 
 ---
 
